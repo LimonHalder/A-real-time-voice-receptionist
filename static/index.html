@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clinic front desk</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700&family=Figtree:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{--bg:#e8efed;--panel:#f7faf9;--ink:#16302e;--muted:#5b716f;--line:#c9d8d5;--accent:#0e7a6b;--accent-ink:#fff;--end:#a8402f}
+  @media (prefers-color-scheme:dark){:root{--bg:#0f1b1a;--panel:#162625;--ink:#e3eeec;--muted:#8fa6a3;--line:#294240;--accent:#3cc2ac;--accent-ink:#06201b;--end:#e07a67}}
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font:400 16px/1.5 Figtree,system-ui,sans-serif;display:grid;place-items:center;padding:24px}
+  main{width:min(920px,100%);display:grid;grid-template-columns:300px 1fr;background:var(--panel);border:1px solid var(--line);border-radius:20px;overflow:hidden;min-height:560px}
+  @media(max-width:720px){main{grid-template-columns:1fr}}
+  .call{padding:32px 28px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:14px}
+  @media(max-width:720px){.call{border-right:0;border-bottom:1px solid var(--line)}}
+  h1{font:700 28px/1.1 "Bricolage Grotesque",system-ui,sans-serif;margin:0;letter-spacing:-.02em}
+  .sub{color:var(--muted);margin:0}
+  #orb{width:132px;height:132px;border-radius:50%;margin:18px auto 6px;background:var(--bg);border:2px solid var(--line);display:grid;place-items:center;transition:border-color .2s,box-shadow .2s}
+  #orb span{width:56px;height:56px;border-radius:50%;background:var(--line);transition:background .2s,transform .2s}
+  body[data-state=listening] #orb{border-color:var(--accent)}
+  body[data-state=listening] #orb span{background:var(--accent);transform:scale(1.25)}
+  body[data-state=thinking] #orb span{background:var(--muted);animation:pulse 1s ease-in-out infinite}
+  body[data-state=speaking] #orb{border-color:var(--accent);box-shadow:0 0 0 8px color-mix(in srgb,var(--accent) 18%,transparent)}
+  body[data-state=speaking] #orb span{background:var(--accent)}
+  @keyframes pulse{50%{transform:scale(.8)}}
+  @media(prefers-reduced-motion:reduce){#orb span{animation:none!important;transition:none}}
+  #status{text-align:center;font-weight:500;min-height:1.5em}
+  button{font:500 16px Figtree,system-ui,sans-serif;border:0;border-radius:12px;padding:12px 16px;cursor:pointer;background:var(--accent);color:var(--accent-ink)}
+  button.end{background:var(--end);color:#fff}
+  button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+  button:disabled{opacity:.6;cursor:wait}
+  .tip{font-size:14px;color:var(--muted);margin:auto 0 0}
+  .chat{display:flex;flex-direction:column;min-height:0}
+  #log{flex:1;overflow:auto;padding:28px;display:flex;flex-direction:column;gap:14px;max-height:520px}
+  .empty{color:var(--muted);margin:auto;text-align:center;max-width:30ch}
+  .msg{max-width:78%;padding:10px 14px;border-radius:14px;border:1px solid var(--line)}
+  .msg.agent{align-self:flex-start;background:var(--bg)}
+  .msg.you{align-self:flex-end;background:var(--accent);color:var(--accent-ink);border-color:transparent}
+  .lat{display:block;font-size:12px;color:var(--muted);margin-top:4px}
+</style>
+</head>
+<body data-state="idle">
+<main>
+  <section class="call">
+    <h1>Clinic front desk</h1>
+    <p class="sub">Book, change, or cancel an appointment, or ask about hours and services.</p>
+    <div id="orb" aria-hidden="true"><span></span></div>
+    <div id="status" role="status" aria-live="polite">Ready to call</div>
+    <button id="btn">Start call</button>
+    <p class="tip">Use headphones so the assistant doesn't hear itself. Speak over it any time to interrupt.</p>
+  </section>
+  <section class="chat">
+    <div id="log"><p class="empty">Your conversation will appear here once the call starts.</p></div>
+  </section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort.wasm.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@ricky0123/vad-web@0.0.27/dist/bundle.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const btn = $("btn"), logEl = $("log");
+let ws = null, mic = null, audioEl = null, lastAgentBubble = null;
+
+function setState(state, text){ document.body.dataset.state = state; if(text) $("status").textContent = text; }
+
+function addMsg(who, text){
+  logEl.querySelector(".empty")?.remove();
+  const d = document.createElement("div");
+  d.className = "msg " + who; d.textContent = text;
+  logEl.appendChild(d); logEl.scrollTop = logEl.scrollHeight;
+  return d;
+}
+
+function stopSpeaking(){
+  speechSynthesis.cancel();
+  if(audioEl){ audioEl.pause(); audioEl = null; }
+}
+
+function speak(text){
+  setState("speaking", "Assistant speaking");
+  const u = new SpeechSynthesisUtterance(text);
+  u.onend = () => { if(document.body.dataset.state === "speaking") setState("listening", "Listening"); };
+  speechSynthesis.speak(u);
+}
+
+function floatToWav(f32, rate = 16000){
+  const buf = new ArrayBuffer(44 + f32.length * 2), v = new DataView(buf);
+  const w = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  w(0, "RIFF"); v.setUint32(4, 36 + f32.length * 2, true); w(8, "WAVEfmt ");
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  w(36, "data"); v.setUint32(40, f32.length * 2, true);
+  f32.forEach((s, i) => v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, s)) * 0x7fff, true));
+  return buf;
+}
+
+function onMessage(ev){
+  if(ev.data instanceof ArrayBuffer){            // Piper audio
+    stopSpeaking();
+    audioEl = new Audio(URL.createObjectURL(new Blob([ev.data], {type:"audio/wav"})));
+    audioEl.onended = () => setState("listening", "Listening");
+    setState("speaking", "Assistant speaking"); audioEl.play(); return;
+  }
+  const m = JSON.parse(ev.data);
+  if(m.type === "user") { addMsg("you", m.text); setState("thinking", "Thinking"); }
+  else if(m.type === "reply"){ lastAgentBubble = addMsg("agent", m.text); if(m.tts === "browser") speak(m.text); }
+  else if(m.type === "metrics" && lastAgentBubble){
+    const s = document.createElement("span"); s.className = "lat";
+    s.textContent = `${(m.total_ms/1000).toFixed(1)}s total (speech-to-text ${m.stt_ms} ms, model ${m.llm_ms} ms)`;
+    lastAgentBubble.appendChild(s);
+  } else if(m.type === "status") setState("listening", "Listening");
+}
+
+async function start(){
+  btn.disabled = true; setState("thinking", "Connecting");
+  try{
+    ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws/call`);
+    ws.binaryType = "arraybuffer"; ws.onmessage = onMessage;
+    ws.onclose = () => { if(mic) stop(); };
+    await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+    const base = "https://cdn.jsdelivr.net/npm/@ricky0123/vad-web@0.0.27/dist/";
+    mic = await vad.MicVAD.new({
+      baseAssetPath: base, onnxWASMBasePath: "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/",
+      onSpeechStart: () => { stopSpeaking(); ws.send(JSON.stringify({type:"interrupt"})); setState("listening", "Hearing you"); },
+      onSpeechEnd: audio => { setState("thinking", "Thinking"); ws.send(floatToWav(audio)); },
+    });
+    mic.start();
+    btn.textContent = "End call"; btn.className = "end"; btn.disabled = false;
+    setState("listening", "Listening");
+  }catch(e){
+    console.error(e); stop();
+    setState("idle", "Could not start. Check microphone permission and that the server is running.");
+  }
+}
+
+function stop(){
+  stopSpeaking(); mic?.destroy(); mic = null; ws?.close(); ws = null;
+  btn.textContent = "Start call"; btn.className = ""; btn.disabled = false;
+  setState("idle", "Call ended");
+}
+
+btn.onclick = () => mic ? stop() : start();
+</script>
+</body>
+</html>
