@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin · Appointments</title>
+<style>
+  :root{--bg:#e8efed;--panel:#f7faf9;--ink:#16302e;--muted:#5b716f;--line:#c9d8d5}
+  @media (prefers-color-scheme:dark){:root{--bg:#0f1b1a;--panel:#162625;--ink:#e3eeec;--muted:#8fa6a3;--line:#294240}}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif;padding:24px}
+  .card{max-width:900px;margin:auto;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:24px;overflow-x:auto}
+  table{width:100%;border-collapse:collapse} th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+  th{color:var(--muted);font-weight:500;font-size:14px} a{color:var(--muted)}
+</style></head>
+<body><div class="card"><h1 style="margin-top:0">Appointments</h1><p id="msg" role="status">Loading…</p>
+<table id="t" hidden><thead><tr><th>When</th><th>Doctor</th><th>Patient</th><th>Email</th><th>Status</th></tr></thead><tbody></tbody></table>
+<p><a href="/">← Back to front desk</a></p></div>
+<script>
+(async () => {
+  const msg = document.getElementById("msg");
+  let t = sessionStorage.getItem("acc");
+  if(!t){ msg.textContent = "Please sign in first."; return; }
+  let r = await fetch("/api/admin/appointments", {headers:{Authorization:"Bearer "+t}});
+  if(r.status===403){ msg.textContent = "Admin access required."; return; }
+  if(!r.ok){ msg.textContent = "Session expired. Please sign in again."; return; }
+  const rows = await r.json(), body = document.querySelector("#t tbody");
+  rows.forEach(a => { const tr = body.insertRow(); [a.when,a.doctor,a.patient,a.email,a.status].forEach(v => tr.insertCell().textContent = v); });
+  msg.textContent = rows.length ? "" : "No appointments yet."; document.getElementById("t").hidden = !rows.length;
+})();
+</script></body></html>

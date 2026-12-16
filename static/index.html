@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clinic front desk</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700&family=Figtree:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{--bg:#e8efed;--panel:#f7faf9;--ink:#16302e;--muted:#5b716f;--line:#c9d8d5;--accent:#0e7a6b;--accent-ink:#fff;--end:#a8402f}
+  @media (prefers-color-scheme:dark){:root{--bg:#0f1b1a;--panel:#162625;--ink:#e3eeec;--muted:#8fa6a3;--line:#294240;--accent:#3cc2ac;--accent-ink:#06201b;--end:#e07a67}}
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font:400 16px/1.5 Figtree,system-ui,sans-serif;display:grid;place-items:center;padding:24px}
+  main{width:min(940px,100%);display:grid;grid-template-columns:310px 1fr;background:var(--panel);border:1px solid var(--line);border-radius:20px;overflow:hidden;min-height:600px}
+  @media(max-width:740px){main{grid-template-columns:1fr}}
+  .side{padding:28px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:14px}
+  @media(max-width:740px){.side{border-right:0;border-bottom:1px solid var(--line)}}
+  h1{font:700 27px/1.1 "Bricolage Grotesque",system-ui,sans-serif;margin:0;letter-spacing:-.02em}
+  h2{font:700 15px "Bricolage Grotesque",system-ui,sans-serif;margin:8px 0 0}
+  .sub{color:var(--muted);margin:0}
+  [hidden]{display:none!important}
+  label{display:block;font-size:14px;color:var(--muted);margin-bottom:2px}
+  input{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+  input:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline-offset:1px}
+  form.stack{display:flex;flex-direction:column;gap:10px}
+  .tabs{display:flex;gap:6px}
+  .tabs button{flex:1;background:var(--bg);color:var(--muted);border:1px solid var(--line)}
+  .tabs button[aria-selected=true]{background:var(--accent);color:var(--accent-ink);border-color:transparent}
+  button{font:500 16px Figtree,system-ui,sans-serif;border:0;border-radius:12px;padding:11px 16px;cursor:pointer;background:var(--accent);color:var(--accent-ink)}
+  button.end{background:var(--end);color:#fff}
+  button.link{background:none;color:var(--muted);padding:4px 0;text-decoration:underline;font-size:14px}
+  button:disabled{opacity:.6;cursor:wait}
+  .err{color:var(--end);font-size:14px;min-height:1.3em;margin:0}
+  .who{display:flex;justify-content:space-between;align-items:center;font-size:14px;color:var(--muted)}
+  #orb{width:104px;height:104px;border-radius:50%;margin:6px auto;background:var(--bg);border:2px solid var(--line);display:grid;place-items:center;transition:border-color .2s,box-shadow .2s}
+  #orb span{width:44px;height:44px;border-radius:50%;background:var(--line);transition:background .2s,transform .2s}
+  body[data-state=listening] #orb{border-color:var(--accent)}
+  body[data-state=listening] #orb span{background:var(--accent);transform:scale(1.25)}
+  body[data-state=thinking] #orb span{background:var(--muted);animation:pulse 1s ease-in-out infinite}
+  body[data-state=speaking] #orb{border-color:var(--accent);box-shadow:0 0 0 8px color-mix(in srgb,var(--accent) 18%,transparent)}
+  body[data-state=speaking] #orb span{background:var(--accent)}
+  @keyframes pulse{50%{transform:scale(.8)}}
+  @media(prefers-reduced-motion:reduce){#orb span{animation:none!important;transition:none}}
+  #status{text-align:center;font-weight:500;min-height:1.5em}
+  .tip{font-size:13px;color:var(--muted);margin:0}
+  #appts{list-style:none;margin:0;padding:0;font-size:14px;display:flex;flex-direction:column;gap:6px}
+  #appts li{padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+  .chat{display:flex;flex-direction:column;min-height:0}
+  #log{flex:1;overflow:auto;padding:24px;display:flex;flex-direction:column;gap:12px;max-height:520px}
+  .empty{color:var(--muted);margin:auto;text-align:center;max-width:32ch}
+  .msg{max-width:80%;padding:10px 14px;border-radius:14px;border:1px solid var(--line);white-space:pre-wrap}
+  .msg.agent{align-self:flex-start;background:var(--bg)}
+  .msg.you{align-self:flex-end;background:var(--accent);color:var(--accent-ink);border-color:transparent}
+  .msg.note{align-self:center;background:none;border:0;color:var(--muted);font-size:14px}
+  .lat{display:block;font-size:12px;color:var(--muted);margin-top:4px}
+  #composer{display:flex;gap:8px;padding:14px;border-top:1px solid var(--line)}
+</style>
+</head>
+<body data-state="idle">
+<main>
+  <section class="side">
+    <h1>Clinic front desk</h1>
+
+    <div id="authBox">
+      <p class="sub">Sign in to book, change, or cancel appointments by voice or text.</p>
+      <div class="tabs" role="tablist" style="margin:12px 0">
+        <button type="button" role="tab" id="tabLogin" aria-selected="true">Sign in</button>
+        <button type="button" role="tab" id="tabReg" aria-selected="false">Create account</button>
+      </div>
+      <form id="authForm" class="stack">
+        <div id="regOnly" hidden>
+          <div><label for="fn">Full name</label><input id="fn" autocomplete="name"></div>
+          <div style="margin-top:10px"><label for="ph">Phone</label><input id="ph" type="tel" autocomplete="tel"></div>
+        </div>
+        <div><label for="em">Email</label><input id="em" type="email" autocomplete="email" required></div>
+        <div><label for="pw">Password (8+ characters)</label><input id="pw" type="password" autocomplete="current-password" required minlength="8"></div>
+        <p class="err" id="authErr" role="alert"></p>
+        <button id="authBtn" type="submit">Sign in</button>
+      </form>
+    </div>
+
+    <div id="appBox" hidden>
+      <div class="who"><span id="whoName"></span><span><a id="adminLink" href="/admin" hidden style="color:var(--muted)">Admin</a> <button class="link" id="signOut" type="button">Sign out</button></span></div>
+      <div id="orb" aria-hidden="true"><span></span></div>
+      <div id="status" role="status" aria-live="polite">Ready to call</div>
+      <button id="btn" type="button" style="width:100%;margin-top:8px">Start voice call</button>
+      <p class="tip" style="margin-top:8px">Use headphones. Speak over the assistant to interrupt it.</p>
+      <h2>Your appointments</h2>
+      <ul id="appts"><li>None yet</li></ul>
+    </div>
+  </section>
+
+  <section class="chat">
+    <div id="log"><p class="empty">Sign in, then talk or type. Replies stream in as they are written.</p></div>
+    <form id="composer" hidden>
+      <input id="msg" placeholder="Type a message, e.g. “I need a pediatrics appointment”" maxlength="1000" autocomplete="off" aria-label="Message">
+      <button id="send" type="submit">Send</button>
+    </form>
+  </section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort.wasm.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@ricky0123/vad-web@0.0.27/dist/bundle.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const TOOL_LABEL = {check_availability:"Checking availability…", book_appointment:"Booking…", find_my_appointments:"Looking up your appointments…", cancel_appointment:"Cancelling…"};
+let ws = null, mic = null, audioEl = null, lastAgentBubble = null, authMode = "login", chatSession = crypto.randomUUID().replaceAll("-", ""), me = null;
+
+/* ---------- tokens (sessionStorage: cleared when the tab closes; see README for the trade-off) ---------- */
+const getA = () => sessionStorage.getItem("acc"), getR = () => sessionStorage.getItem("ref");
+function saveTokens(t){ sessionStorage.setItem("acc", t.access_token); sessionStorage.setItem("ref", t.refresh_token); }
+function clearTokens(){ sessionStorage.removeItem("acc"); sessionStorage.removeItem("ref"); }
+function jwtExp(t){ try{ return JSON.parse(atob(t.split(".")[1].replace(/-/g,"+").replace(/_/g,"/"))).exp*1000; }catch{ return 0; } }
+async function refreshTokens(){
+  if(!getR()) return false;
+  const r = await fetch("/api/auth/refresh",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({refresh_token:getR()})});
+  if(!r.ok){ clearTokens(); return false; }
+  saveTokens(await r.json()); return true;
+}
+async function freshAccess(){
+  if(!getA() || jwtExp(getA()) - Date.now() < 60000){ if(!(await refreshTokens())) return null; }
+  return getA();
+}
+async function authFetch(path, opts = {}){
+  const t = await freshAccess(); if(!t) return null;
+  return fetch(path, {...opts, headers:{...(opts.headers||{}), Authorization:"Bearer "+t}});
+}
+
+/* ---------- UI helpers ---------- */
+function setState(state, text){ document.body.dataset.state = state; if(text) $("status").textContent = text; }
+function addMsg(who, text){
+  $("log").querySelector(".empty")?.remove();
+  const d = document.createElement("div"); d.className = "msg " + who; d.textContent = text;
+  $("log").appendChild(d); $("log").scrollTop = $("log").scrollHeight; return d;
+}
+async function loadAppts(){
+  const r = await authFetch("/api/me/appointments"); if(!r || !r.ok) return;
+  const list = await r.json(), ul = $("appts"); ul.textContent = "";
+  (list.length ? list : [{when:"None yet"}]).forEach(a => { const li = document.createElement("li"); li.textContent = a.doctor ? `${a.when} with ${a.doctor}` : a.when; ul.appendChild(li); });
+}
+
+/* ---------- auth screen ---------- */
+function setMode(m){
+  authMode = m; $("tabLogin").setAttribute("aria-selected", m==="login"); $("tabReg").setAttribute("aria-selected", m==="register");
+  $("regOnly").hidden = m==="login"; $("authBtn").textContent = m==="login" ? "Sign in" : "Create account";
+  $("pw").autocomplete = m==="login" ? "current-password" : "new-password"; $("authErr").textContent = "";
+}
+$("tabLogin").onclick = () => setMode("login"); $("tabReg").onclick = () => setMode("register");
+$("authForm").onsubmit = async e => {
+  e.preventDefault(); $("authBtn").disabled = true; $("authErr").textContent = "";
+  const body = {email:$("em").value, password:$("pw").value};
+  if(authMode==="register"){ body.full_name = $("fn").value; body.phone = $("ph").value; }
+  try{
+    const r = await fetch(`/api/auth/${authMode}`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+    const data = await r.json().catch(()=>({}));
+    if(!r.ok){ $("authErr").textContent = r.status===429 ? "Too many attempts. Wait a minute and try again." : (typeof data.detail==="string" ? data.detail : "Please check the form fields."); return; }
+    saveTokens(data); $("pw").value = ""; enterApp(data.user);
+  }catch{ $("authErr").textContent = "Could not reach the server."; }
+  finally{ $("authBtn").disabled = false; }
+};
+function enterApp(user){
+  me = user; $("authBox").hidden = true; $("appBox").hidden = false; $("composer").hidden = false;
+  $("whoName").textContent = user.full_name; $("adminLink").hidden = user.role !== "admin"; loadAppts();
+}
+function signOut(msg){
+  stop(); clearTokens(); me = null; chatSession = crypto.randomUUID().replaceAll("-", "");
+  $("appBox").hidden = true; $("composer").hidden = true; $("authBox").hidden = false;
+  $("log").textContent = ""; $("authErr").textContent = msg || "";
+}
+$("signOut").onclick = () => signOut();
+
+/* ---------- streaming text chat (SSE over fetch, so we can send the Authorization header) ---------- */
+$("composer").onsubmit = async e => {
+  e.preventDefault();
+  const text = $("msg").value.trim(); if(!text) return;
+  $("msg").value = ""; $("send").disabled = true; addMsg("you", text);
+  const bubble = addMsg("agent", "…"); let got = false;
+  try{
+    const r = await authFetch("/api/chat/stream",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message:text, session_id:chatSession})});
+    if(!r){ signOut("Session expired. Please sign in again."); return; }
+    if(!r.ok){
+      const d = await r.json().catch(()=>({}));
+      bubble.className = "msg note";
+      bubble.textContent = r.status===429 ? `Slow down a little. Try again in ${r.headers.get("Retry-After")||"a few"} seconds.` : (d.detail?.message || d.detail || "Something went wrong.");
+      return;
+    }
+    const reader = r.body.getReader(), dec = new TextDecoder(); let buf = "";
+    for(;;){
+      const {value, done} = await reader.read(); if(done) break;
+      buf += dec.decode(value, {stream:true});
+      let i; while((i = buf.indexOf("\n\n")) >= 0){
+        const block = buf.slice(0, i); buf = buf.slice(i+2);
+        const ev = /^event: (.*)$/m.exec(block)?.[1], data = JSON.parse(/^data: (.*)$/m.exec(block)?.[1] || "{}");
+        if(ev==="token"){ if(!got){ bubble.textContent = ""; got = true; } bubble.textContent += data.text; }
+        else if(ev==="tool" && data.status==="start" && !got){ bubble.textContent = TOOL_LABEL[data.name] || "Working…"; }
+        else if(ev==="done"){ if(!got) bubble.textContent = data.reply; loadAppts(); }
+        else if(ev==="error"){ bubble.className = "msg note"; bubble.textContent = data.message; }
+        $("log").scrollTop = $("log").scrollHeight;
+      }
+    }
+  }catch{ bubble.className = "msg note"; bubble.textContent = "Connection lost. Please try again."; }
+  finally{ $("send").disabled = false; $("msg").focus(); }
+};
+
+/* ---------- voice ---------- */
+function stopSpeaking(){ speechSynthesis.cancel(); if(audioEl){ audioEl.pause(); audioEl = null; } }
+function speak(text){
+  setState("speaking", "Assistant speaking");
+  const u = new SpeechSynthesisUtterance(text);
+  u.onend = () => { if(document.body.dataset.state === "speaking") setState("listening", "Listening"); };
+  speechSynthesis.speak(u);
+}
+function floatToWav(f32, rate = 16000){
+  const buf = new ArrayBuffer(44 + f32.length * 2), v = new DataView(buf);
+  const w = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  w(0,"RIFF"); v.setUint32(4,36+f32.length*2,true); w(8,"WAVEfmt "); v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,1,true);
+  v.setUint32(24,rate,true); v.setUint32(28,rate*2,true); v.setUint16(32,2,true); v.setUint16(34,16,true); w(36,"data"); v.setUint32(40,f32.length*2,true);
+  f32.forEach((s, i) => v.setInt16(44+i*2, Math.max(-1,Math.min(1,s))*0x7fff, true));
+  return buf;
+}
+function onWsMessage(ev){
+  if(ev.data instanceof ArrayBuffer){
+    stopSpeaking(); audioEl = new Audio(URL.createObjectURL(new Blob([ev.data],{type:"audio/wav"})));
+    audioEl.onended = () => setState("listening","Listening"); setState("speaking","Assistant speaking"); audioEl.play(); return;
+  }
+  const m = JSON.parse(ev.data);
+  if(m.type==="user"){ addMsg("you", m.text); setState("thinking","Thinking"); }
+  else if(m.type==="reply"){ lastAgentBubble = addMsg("agent", m.text); if(m.tts==="browser") speak(m.text); }
+  else if(m.type==="metrics"){
+    if(lastAgentBubble){ const s = document.createElement("span"); s.className = "lat"; s.textContent = `${(m.total_ms/1000).toFixed(1)}s total (speech-to-text ${m.stt_ms} ms, agent ${m.llm_ms} ms)`; lastAgentBubble.appendChild(s); }
+    loadAppts();
+  } else if(m.type==="status") setState("listening","Listening");
+}
+async function start(){
+  $("btn").disabled = true; setState("thinking","Connecting");
+  try{
+    const token = await freshAccess(); if(!token){ signOut("Session expired. Please sign in again."); return; }
+    ws = new WebSocket(`${location.protocol==="https:"?"wss":"ws"}://${location.host}/ws/call`);
+    ws.binaryType = "arraybuffer"; ws.onmessage = onWsMessage;
+    ws.onclose = ev => { if(ev.code===4401) signOut("Session expired. Please sign in again."); else if(mic) stop(); };
+    await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+    ws.send(JSON.stringify({token}));   // first message authenticates the socket
+    mic = await vad.MicVAD.new({
+      baseAssetPath:"https://cdn.jsdelivr.net/npm/@ricky0123/vad-web@0.0.27/dist/", onnxWASMBasePath:"https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/",
+      onSpeechStart: () => { stopSpeaking(); ws.send(JSON.stringify({type:"interrupt"})); setState("listening","Hearing you"); },
+      onSpeechEnd: audio => { setState("thinking","Thinking"); ws.send(floatToWav(audio)); },
+    });
+    mic.start(); $("btn").textContent = "End call"; $("btn").className = "end"; $("btn").disabled = false; setState("listening","Listening");
+  }catch(e){ console.error(e); stop(); setState("idle","Could not start. Check microphone permission and that the server is running."); }
+}
+function stop(){
+  stopSpeaking(); mic?.destroy(); mic = null; if(ws){ ws.onclose = null; ws.close(); ws = null; }
+  $("btn").textContent = "Start voice call"; $("btn").className = ""; $("btn").disabled = false; setState("idle","Call ended");
+}
+$("btn").onclick = () => mic ? stop() : start();
+
+/* ---------- boot: resume an existing session ---------- */
+(async () => { const r = await authFetch("/api/me"); if(r && r.ok) enterApp(await r.json()); })();
+</script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+- Hours: Monday to Friday, 9 AM to 5 PM. Closed 1 to 2 PM for lunch, and on weekends and public holidays.
+- Doctors: Dr. Sarah Rahman (general practice), Dr. Daniel Chen (pediatrics), Dr. Amina Okafor (dermatology).
+- Appointments are 30 minutes. Please arrive 10 minutes early and bring photo ID and your insurance card.
+- Cancellation: free up to 24 hours before; later cancellations may incur a fee.
+- Address: 120 Lakeview Road, Suite 4. Free parking behind the building.
+- Insurance: most major plans accepted; self-pay is also available. Ask the front desk about a specific plan.
+- Prescription refills: need a doctor review; the front desk will call back within one business day.
+- Lab results: shared by the doctor's office, never over this phone line.
+- Urgent symptoms: call emergency services; this line is not for emergencies.

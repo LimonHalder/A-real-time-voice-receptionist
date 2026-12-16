@@ -1,0 +1,25 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: clinic
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-clinic_dev_pw}
+      POSTGRES_DB: clinic
+    volumes: [pgdata:/var/lib/postgresql/data]
+    ports: ["127.0.0.1:5433:5432"]     # for local dev / running tests; remove in production
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U clinic -d clinic"]
+      interval: 3s
+      retries: 20
+
+  api:
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://clinic:${POSTGRES_PASSWORD:-clinic_dev_pw}@db:5432/clinic
+    depends_on:
+      db: {condition: service_healthy}
+    ports: ["8000:8000"]
+
+volumes:
+  pgdata:
